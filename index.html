@@ -831,6 +831,7 @@ function postNote(){
   const f = draftW.querySelector('#cText,#lText'), text = f ? f.value.trim() : '';
   if (draft.stage === 'comment' && !text) { f.focus(); return; }
   const n = { id: 'n' + Date.now().toString(36), t: Date.now(), user: me, a: draft.a, text, replies: [], side: false };
+  try { n.quote = rangeFrom(draft.a).toString().replace(/\s+/g, ' ').trim().slice(0, 500); } catch (e) {}   /* the passage, kept for reading the data later */
   if (draft.link) n.link = draft.link;
   notes.push(n); save(); endDraft(); if (!isShown(me.name)) { shown.__me = true; renderFilters(); } drawNotes();
 }
@@ -1040,7 +1041,7 @@ document.addEventListener('click', e => {
   toastUndo('comment resolved', () => { notes.splice(Math.min(i, notes.length), 0, n); n.active = false; save(); renderFilters(); renderSide(); redraw(); });
 }, true);
 const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1800); };
-$('#share').onclick = () => toast('Sharing isn’t designed yet');
+/* share: not designed yet, intentionally does nothing */
 /* ---- stickers ----
    draw in the widget with your own pen → "stick" → the sticker follows the cursor → click to place.
    Stickers can never cover text: while moving or resizing they slide to the nearest spot clear of it. */
