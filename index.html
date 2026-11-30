@@ -821,10 +821,9 @@ async function upload(){
   }
   draft.link = L; draft.stage = 'article';
   const media = L.img && !L.url ? `<div class="upl"><img src="${L.img}" alt=""><span class="fn">${esc(L.title)}</span></div>` : L.video ? videoCard(L, false) : artCard(L, false);
-  morph(draftW, `<div class="grp">${pill(me)}</div>${media}<input class="field" id="lText" placeholder="write a comment" aria-label="Comment on link">${btns('attach')}`, draft.lines);
+  morph(draftW, `<div class="grp">${pill(me)}</div>${media}<textarea class="field" id="lText" rows="1" placeholder="write a comment" aria-label="Comment on link"></textarea>${btns('attach')}`, draft.lines);
   onImgs(draftW, () => placeW(draftW, draft.lines));
-  const t = $('#lText'); t.oninput = () => t.classList.toggle('filled', !!t.value.trim());
-  t.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); postNote(); } };
+  const t = $('#lText'); t.oninput = () => autosize(t, draftW, draft.lines);   /* grows like the comment box */
   setTimeout(() => t.focus(), 60);
 }
 function postNote(){
