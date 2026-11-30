@@ -290,7 +290,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 {
 const $ = s => document.querySelector(s);
 /* #reset at the end of the address = start fresh: clears saved notes, stickers, filters and login choices */
-if (location.hash === '#reset') { try { Object.keys(localStorage).filter(k => k.startsWith('anno-')).forEach(k => localStorage.removeItem(k)); } catch (e) {} }
+if (location.hash === '#reset') { try { sessionStorage.removeItem('anno-session'); } catch (e) {} try { Object.keys(localStorage).filter(k => k.startsWith('anno-')).forEach(k => localStorage.removeItem(k)); } catch (e) {} }
 window.addEventListener('hashchange', () => { if (location.hash === '#reset') location.reload(); });
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -1214,6 +1214,7 @@ document.addEventListener('keydown', e => {
 
 /* ---- login done → reading ---- */
 function finish(){
+  try { sessionStorage.setItem('anno-session', JSON.stringify({ name: profile.name, pen: profile.pen, size: profile.size, hue: profile.hue })); } catch (e) {}
   me = { name: profile.name, uid: UID, pen: { style: PENS[profile.pen].name, size: profile.size, color: colorOf(profile.hue), v: 2 } };
   pagesEl.style.setProperty('--sel', tint(me.pen.color, 20));
   scroller.scrollTop = 0;
@@ -1256,7 +1257,7 @@ async function push(){
   try {
     if (up.length) { const { error } = await sb.from('items').upsert(up); if (error) throw error; }
     if (del.length) { const { error } = await sb.from('items').delete().in('id', del); if (error) throw error; }
-  } catch (e) { console.warn('anno sync', e); toast('Couldn’t save to the shared notes. Check your connection.'); up.forEach(r => delete synced[r.id]); }
+  } catch (e) { console.warn('anno sync', e); toast('Couldn’t save to the shared notes' + (e && (e.message || e.code) ? ': ' + (e.message || e.code) : '.')); up.forEach(r => delete synced[r.id]); }
 }
 function addRow(row){
   const d = row.data; if (!d) return;
@@ -1319,7 +1320,7 @@ async function nameFree(name){
 async function startShared(){
   if (!SHARED) return;
   try { await pull(); listen(); layout(); remoteRender(); }
-  catch (e) { console.warn('anno: shared notes unreachable, working offline', e); SHARED = false; loadNotesLocal(); layout(); if ($('#login').classList.contains('up')) { renderFilters(); renderSide(); } toast('Couldn’t reach the shared notes. Working offline.'); }
+  catch (e) { console.warn('anno: shared notes unreachable, working offline', e); SHARED = false; loadNotesLocal(); layout(); if ($('#login').classList.contains('up')) { renderFilters(); renderSide(); } toast('Couldn’t reach the shared notes. Working offline.' + (e && e.message && e.message !== 'timeout' ? ' (' + e.message + ')' : '')); }
 }
 function loadNotesLocal(){ try { const ls = JSON.parse(localStorage.getItem(NKEY) || 'null'); notes = Array.isArray(ls) ? ls.filter(n => n.a && segEl(n.a.s) && segEl(n.a.e)) : []; } catch (e) { notes = []; } try { stickers = JSON.parse(localStorage.getItem(SKEY) || '[]') || []; } catch (e) { stickers = []; } }
 
@@ -1327,6 +1328,14 @@ buildPages(); loadNotes(); if (SHARED) { notes = []; stickers = []; } layout(); 
 (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => setTimeout(() => { textBoxes = null; layout(); }, 50));
 
 render();
+/* refreshing the same tab goes straight back to the reading; a new tab or visit shows the login */
+(() => {
+  let ss = null; try { ss = JSON.parse(sessionStorage.getItem('anno-session') || 'null'); } catch (e) {}
+  if (!ss || !ss.name) return;
+  Object.assign(profile, ss);
+  const L = $('#login'); L.style.transition = 'none'; finish();
+  requestAnimationFrame(() => requestAnimationFrame(() => { L.style.transition = ''; }));
+})();
 /* brush strips decode asynchronously; redraw anything drawn before they were ready */
 brushReady.then(() => { if (!$('#login').classList.contains('up')) { if (step === 1) render(); } else { renderFilters(); renderSide(); layout(); } });
 
