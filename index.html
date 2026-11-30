@@ -961,7 +961,7 @@ if (!('__mode' in shown) && !('__all' in shown) && !Object.keys(shown).some(k =>
 const filterMode = () => shown.__mode || (shown.__all ? 'all' : (Object.keys(shown).some(k => !k.startsWith('__')) ? 'custom' : 'none'));
 const isShown = name => name === me.name ? shown.__me !== false : (name in shown ? !!shown[name] : !!shown.__all);
 function renderFilters(){
-  const others = [...new Set(notes.map(n => n.user.name).concat(notes.flatMap(n => n.replies.map(r => r.user.name))))].filter(x => x !== me.name);
+  const others = [...new Set(notes.map(n => n.user.name).concat(notes.flatMap(n => n.replies.map(r => r.user.name)), stickers.map(s => s.user && s.user.name), typeof online !== 'undefined' ? online : []))].filter(x => x && x !== me.name);   /* authors + whoever is on the page right now */
   const row = (key, label, on) => `<button type="button" class="${on ? 'on' : ''}" data-f="${esc(key)}" aria-pressed="${on}"><i></i><span>${esc(label)}</span></button>`;
   others.sort((a, b) => a.localeCompare(b));
   $('#filters').innerHTML = row('__me', 'me', isShown(me.name)) + (others.length ? `<div class="label">annotators <a href="#" data-all="1"${filterMode() === 'all' ? ' class="on"' : ''}>all</a><a href="#" data-all="0"${filterMode() === 'none' ? ' class="on"' : ''}>none</a></div>` + others.map(o => row(o, o, isShown(o))).join('') : '');
@@ -1220,6 +1220,7 @@ function finish(){
   scroller.scrollTop = 0;
   renderFilters(); layout(); renderSide();
   $('#login').classList.add('up');
+  if (typeof trackMe === 'function') trackMe();
   setTimeout(clearPad, 700);
 }
 
@@ -1303,12 +1304,20 @@ async function pull(){
   const order = { note: 0, reply: 1, sticker: 2 };
   data.sort((a, b) => order[a.kind] - order[b.kind]).forEach(r => { synced[r.id] = sj(r.data); addRow(r); });
 }
+/* presence: classmates show up in the filter list as soon as they log in, before they post anything */
+let online = [], liveCh = null, liveReady = false;
+function trackMe(){ if (liveCh && liveReady && $('#login').classList.contains('up') && me.name) liveCh.track({ name: me.name }).catch(() => {}); }
 function listen(){
-  sb.channel('anno-items').on('postgres_changes', { event: '*', schema: 'public', table: 'items' }, p => {
+  liveCh = sb.channel('anno-items', { config: { presence: { key: UID } } });
+  liveCh.on('presence', { event: 'sync' }, () => {
+    const st = liveCh.presenceState(); online = [...new Set(Object.values(st).flat().map(m => m && m.name).filter(Boolean))];
+    remoteRender();
+  });
+  liveCh.on('postgres_changes', { event: '*', schema: 'public', table: 'items' }, p => {
     if (p.eventType === 'DELETE') { const id = p.old && p.old.id; if (!id || !(id in synced)) return; delete synced[id]; removeRow(id); }
     else { const r = p.new; if (!r || !r.id) return; const j = sj(r.data); if (synced[r.id] === j) return; synced[r.id] = j; addRow(r); }
     remoteRender();
-  }).subscribe();
+  }).subscribe(status => { if (status === 'SUBSCRIBED') { liveReady = true; trackMe(); } });
 }
 async function nameFree(name){
   try {
